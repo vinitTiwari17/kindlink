@@ -63,8 +63,16 @@ export default function App() {
           <HomePage user={user} onLogin={() => { setShowAuth(true); window.scrollTo(0, 0); }} />
         )}
       </main>
-      <footer className="bg-[#14324a] p-8 text-center text-white">KindLink | Built by Vinit Tiwari</footer>
+      <footer className="bg-[#14324a] p-8 text-center text-white">
+        <p>&copy; 2026 Vinit Tiwari</p>
+        <div className="mt-3 flex flex-wrap justify-center gap-5 text-sm underline">
+          <a href="https://github.com/vinitTiwari17" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://www.linkedin.com/in/vinittiwari1" target="_blank" rel="noreferrer">LinkedIn</a>
+          <a href="https://github.com/vinitTiwari17/kindlink" target="_blank" rel="noreferrer">Source code</a>
+        </div>
+      </footer>
     </>
   );
 }
+
 
