@@ -5,17 +5,22 @@ import type { Post, User } from "../api";
 import PostCard from "../components/PostCard";
 
 type Feed = { posts: Post[]; page: number; totalPages: number };
+const categories = ["Helping", "Donation", "Animals", "Environment", "Other"];
 
 export default function FeedPage({ user, onLogin }: { user: User | null; onLogin: () => void }) {
   const [posts, setPosts] = useState<Post[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [content, setContent] = useState("");
+  const [category, setCategory] = useState("Helping");
+  const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
   const [top, setTop] = useState(false);
   const [toast, setToast] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+
+  const fail = (e: unknown) => setToast((e as Error).message);
 
   const load = useCallback((p: number) => {
     setLoading(true);
@@ -36,27 +41,40 @@ export default function FeedPage({ user, onLogin }: { user: User | null; onLogin
     return () => clearTimeout(t);
   }, [toast]);
 
+  const replace = (post: Post) => setPosts((old) => old.map((p) => (p.id === post.id ? post : p)));
+
+  async function update(path: string, method: string, body?: object) {
+    if (!user) {
+      onLogin();
+      return false;
+    }
+    try {
+      replace((await api<{ post: Post }>(path, method, body)).post);
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  }
+
+  async function like(post: Post) {
+    if (!user) return onLogin();
+    replace({ ...post, likedByMe: !post.likedByMe, likeCount: post.likeCount + (post.likedByMe ? -1 : 1) });
+    if (!(await update(`/posts/${post.id}/like`, "POST"))) replace(post);
+  }
+
   async function share() {
+    if (!content.trim() || busy) return;
     setBusy(true);
     try {
-      const d = await api<{ post: Post }>("/posts", "POST", { content });
+      const d = await api<{ post: Post }>("/posts", "POST", { content, category });
       setPosts((old) => [d.post, ...old]);
       setContent("");
       setToast("Your kindness is now shared!");
     } catch (e) {
-      setToast((e as Error).message);
+      fail(e);
     }
     setBusy(false);
-  }
-
-  async function like(id: string) {
-    if (!user) return onLogin();
-    try {
-      const d = await api<{ likedByMe: boolean; likeCount: number }>(`/posts/${id}/like`, "POST");
-      setPosts((old) => old.map((p) => (p.id === id ? { ...p, ...d } : p)));
-    } catch (e) {
-      setToast((e as Error).message);
-    }
   }
 
   async function remove(id: string) {
@@ -65,14 +83,15 @@ export default function FeedPage({ user, onLogin }: { user: User | null; onLogin
       setPosts((old) => old.filter((p) => p.id !== id));
       setToast("Post deleted");
     } catch (e) {
-      setToast((e as Error).message);
+      fail(e);
     }
   }
 
   const q = query.toLowerCase();
-  const shown = posts.filter((p) => (p.content + " " + p.author.name).toLowerCase().includes(q));
+  const shown = posts.filter(
+    (p) => (filter === "All" || p.category === filter) && (p.content + " " + p.author.name).toLowerCase().includes(q)
+  );
   if (top) shown.sort((a, b) => b.likeCount - a.likeCount);
-  const hearts = posts.reduce((sum, p) => sum + p.likeCount, 0);
 
   return (
     <div className="grid gap-8 py-6 md:grid-cols-[1fr_1.4fr]">
@@ -82,12 +101,9 @@ export default function FeedPage({ user, onLogin }: { user: User | null; onLogin
           Small acts, <span className="bg-gradient-to-r from-rose-500 to-violet-500 bg-clip-text text-transparent">big smiles.</span>
         </h1>
         <p className="opacity-70">Share the good you did today and cheer for others.</p>
-        <div className="grid grid-cols-2 gap-3">
-          {[["Stories loaded", posts.length], ["Hearts given", hearts]].map(([label, value]) => (
-            <div key={label} className="card p-4">
-              <p className="serif text-3xl">{value}</p>
-              <p className="text-xs opacity-60">{label}</p>
-            </div>
+        <div className="flex flex-wrap gap-2">
+          {["All", ...categories].map((c) => (
+            <button key={c} onClick={() => setFilter(c)} className={`chip ${filter === c ? "on" : ""}`}>{c}</button>
           ))}
         </div>
         {!user && <button onClick={onLogin} className="btn">Share your story</button>}
@@ -97,9 +113,15 @@ export default function FeedPage({ user, onLogin }: { user: User | null; onLogin
         {user && (
           <div className="card p-5">
             <textarea className="field resize-none" rows={3} maxLength={500} aria-label="Your kind act"
-              placeholder="What kind thing happened today?" value={content} onChange={(e) => setContent(e.target.value)} />
+              placeholder="What kind thing happened today?" value={content} onChange={(e) => setContent(e.target.value)}
+              onKeyDown={(e) => e.ctrlKey && e.key === "Enter" && share()} />
+            <div className="mt-3 flex flex-wrap gap-2">
+              {categories.map((c) => (
+                <button key={c} onClick={() => setCategory(c)} className={`chip ${category === c ? "on" : ""}`}>{c}</button>
+              ))}
+            </div>
             <div className="mt-3 flex items-center justify-between">
-              <span className="text-xs opacity-60">{content.length}/500</span>
+              <span className="text-xs opacity-60">{content.length}/500 (Ctrl + Enter to post)</span>
               <button onClick={share} disabled={busy || !content.trim()} className="btn">{busy ? "Sharing" : "Share"}</button>
             </div>
           </div>
@@ -113,7 +135,9 @@ export default function FeedPage({ user, onLogin }: { user: User | null; onLogin
           </label>
         </div>
         {shown.map((p) => (
-          <PostCard key={p.id} post={p} isMine={p.author.id === user?.id} onLike={() => like(p.id)} onDelete={() => remove(p.id)} />
+          <PostCard key={p.id} post={p} userId={user?.id} onLike={() => like(p)} onDelete={() => remove(p.id)}
+            onComment={(text) => update(`/posts/${p.id}/comments`, "POST", { text })}
+            onDeleteComment={(cid) => update(`/posts/${p.id}/comments/${cid}`, "DELETE")} />
         ))}
         {loading && (
           <div className="card flex flex-col items-center gap-2 p-8 text-center">
@@ -121,12 +145,7 @@ export default function FeedPage({ user, onLogin }: { user: User | null; onLogin
             <p className="text-sm opacity-70">Loading stories. The free server may take a minute to wake up.</p>
           </div>
         )}
-        {!loading && !shown.length && (
-          <div className="card p-8 text-center">
-            <p>No stories to show.</p>
-            <button onClick={() => load(1)} className="btn mt-3">Reload</button>
-          </div>
-        )}
+        {!loading && !shown.length && <p className="card p-8 text-center">No stories to show.</p>}
         {!loading && page < totalPages && <button onClick={() => load(page + 1)} className="btn w-full">Load more</button>}
       </section>
 

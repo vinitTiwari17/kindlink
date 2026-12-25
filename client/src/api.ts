@@ -1,11 +1,13 @@
-export type User = { id: string; name: string; email: string };
-
+﻿export type User = { id: string; name: string; email: string };
+export type Comment = { id: string; text: string; author: { id: string; name: string } };
 export type Post = {
   id: string;
   content: string;
+  category: string;
   author: { id: string; name: string };
   likeCount: number;
   likedByMe: boolean;
+  comments: Comment[];
   createdAt: string;
 };
 
