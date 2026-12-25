@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from "react";
-import { Heart, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { api } from "./api";
 import type { User } from "./api";
 import AuthPage from "./pages/AuthPage";
@@ -39,7 +39,7 @@ export default function App() {
       <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--card)]">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 p-4">
           <a href="#home" className="mr-auto flex items-center gap-2 text-2xl font-extrabold">
-            <Heart className="text-rose-500" fill="currentColor" /> KindLink
+            <img src="/favicon.svg" alt="" className="h-8 w-8" /> KindLink
           </a>
           <nav className="flex gap-2">
             {links.map(([href, label]) => (
@@ -67,3 +67,4 @@ export default function App() {
     </>
   );
 }
+
